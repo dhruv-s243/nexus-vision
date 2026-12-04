@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Recognized Persons — Nexus Vision</title>
+  <link rel="stylesheet" href="/vendor/bootstrap/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css" />
+  <link rel="stylesheet" href="/css/theme.css" />
+</head>
+<body>
+  <div id="pageContent">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+      <div>
+        <h2 class="h5 fw-semibold mb-1">Recognized Persons</h2>
+        <p class="text-secondary small mb-0">Enrolled personnel and multi-angle facial embeddings</p>
+      </div>
+      <div class="d-flex gap-2">
+        <input type="search" id="personSearch" class="form-control form-control-sm" placeholder="Filter by name or ID..." style="width:220px;" />
+        <button class="btn btn-primary btn-sm px-3" data-bs-toggle="modal" data-bs-target="#enrollModal">
+          <i class="fa-solid fa-user-plus me-2"></i>Enroll Person
+        </button>
+      </div>
+    </div>
+
+    <div class="row g-4" id="personsGrid">
+      <div class="col-12 text-center text-secondary py-5">Loading directory...</div>
+    </div>
+
+    <!-- Enroll Wizard Modal (Webcam Multi-Angle + File Upload) -->
+    <div class="modal fade" id="enrollModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title"><i class="fa-solid fa-camera me-2 text-info"></i>Enroll New Person</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <form id="enrollForm">
+            <div class="modal-body">
+              <div class="row g-3 mb-3">
+                <div class="col-md-4">
+                  <label class="form-label small text-secondary">Full Name</label>
+                  <input type="text" class="form-control" id="enrollName" required placeholder="e.g., Priya Sharma" />
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label small text-secondary">Employee ID</label>
+                  <input type="text" class="form-control" id="enrollEmpId" required placeholder="e.g., EMP-1042" />
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label small text-secondary">Designation</label>
+                  <input type="text" class="form-control" id="enrollDesignation" required placeholder="e.g., Senior Engineer" />
+                </div>
+              </div>
+
+              <div class="p-3 rounded-3 mb-3" style="background:rgba(11,18,34,0.7);border:1px solid var(--border);">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                  <span class="small fw-semibold text-info">Step 2: Capture Multiple Angles (Front, Left, Right)</span>
+                  <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-info" id="startWebcamBtn">
+                      <i class="fa-solid fa-video me-1"></i>Start Browser Webcam
+                    </button>
+                    <button type="button" class="btn btn-sm btn-success" id="captureAngleBtn" disabled>
+                      <i class="fa-solid fa-camera me-1"></i>Capture Angle
+                    </button>
+                  </div>
+                </div>
+                <div id="webcamInsecureNotice" class="alert alert-warning py-2 small d-none mb-2"></div>
+                <div class="camera-feed-box mb-2" style="max-height:260px;">
+                  <video id="enrollVideo" autoplay playsinline muted></video>
+                  <img id="enrollCamPreview" class="d-none" alt="Live camera preview" />
+                </div>
+                <canvas id="enrollCanvas" class="d-none"></canvas>
+
+                <div class="d-flex flex-wrap align-items-center gap-2 mt-3 pt-2" style="border-top:1px solid var(--border);">
+                  <span class="small text-secondary">Or capture from configured camera:</span>
+                  <select id="enrollBackendCam" class="form-select form-select-sm" style="max-width:220px;">
+                    <option value="">No cameras configured</option>
+                  </select>
+                  <button type="button" class="btn btn-sm btn-outline-info" id="previewBackendCamBtn">
+                    <i class="fa-solid fa-eye me-1"></i>Live Preview
+                  </button>
+                  <button type="button" class="btn btn-sm btn-outline-success" id="captureBackendCamBtn">
+                    <i class="fa-solid fa-camera-retro me-1"></i>Snap Frame
+                  </button>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
+                  <div class="small text-secondary">Or upload image files (JPG/PNG):</div>
+                  <input type="file" id="enrollFiles" accept="image/jpeg,image/png,image/webp" multiple class="form-control form-control-sm" style="max-width:280px;" />
+                </div>
+                <div id="capturedThumbs" class="d-flex flex-wrap gap-2 mt-3"></div>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+              <button type="submit" class="btn btn-primary" id="enrollSubmitBtn">
+                <i class="fa-solid fa-check me-1"></i>Complete Enrollment
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Add Angle Modal -->
+    <div class="modal fade" id="addAngleModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title">Add Face Angle — <span id="anglePersonName"></span></h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <form id="addAngleForm">
+            <input type="hidden" id="anglePersonId" />
+            <div class="modal-body">
+              <label class="form-label small text-secondary">Select additional photo(s)</label>
+              <input type="file" id="angleFileInput" class="form-control" accept="image/jpeg,image/png,image/webp" multiple required />
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+              <button type="submit" class="btn btn-primary">Upload Angle</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Edit Person Modal -->
+    <div class="modal fade" id="editPersonModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title">Edit Person</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <form id="editPersonForm">
+            <input type="hidden" id="editPersonId" />
+            <div class="modal-body">
+              <div class="mb-3">
+                <label class="form-label small text-secondary">Name</label>
+                <input type="text" class="form-control" id="editName" required />
+              </div>
+              <div class="mb-3">
+                <label class="form-label small text-secondary">Employee ID</label>
+                <input type="text" class="form-control" id="editEmpId" required />
+              </div>
+              <div class="mb-2">
+                <label class="form-label small text-secondary">Designation</label>
+                <input type="text" class="form-control" id="editDesignation" required />
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+              <button type="submit" class="btn btn-primary">Save Changes</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+  <script src="/main.js"></script>
+  <script type="module">
+    import { apiFetch, buildUrl } from '/src/api.js';
+    import { initLayout } from '/src/layout.js';
+
+    const { escapeHtml, avatarSrc, showToast } = window.NexusUI;
+    let allPersons = [];
+    let capturedDataUrls = [];
+    let mediaStream = null;
+
+    function stopBackendPreview() {
+      const img = document.getElementById('enrollCamPreview');
+      const video = document.getElementById('enrollVideo');
+      if (img) {
+        img.src = '';
+        img.classList.add('d-none');
+      }
+      if (video) {
+        video.classList.remove('d-none');
+      }
+    }
+
+    function startBackendPreview(camId) {
+      if (!camId) return;
+      stopWebcam();
+      const video = document.getElementById('enrollVideo');
+      const img = document.getElementById('enrollCamPreview');
+      video.classList.add('d-none');
+      img.classList.remove('d-none');
+      img.src = buildUrl(`/video_preview/${encodeURIComponent(camId)}?t=${Date.now()}`);
+    }
+
+    function stopWebcam() {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((t) => t.stop());
+        mediaStream = null;
+      }
+      const video = document.getElementById('enrollVideo');
+      if (video) video.srcObject = null;
+      document.getElementById('captureAngleBtn').disabled = true;
+    }
+
+    function renderCapturedThumbs() {
+      const box = document.getElementById('capturedThumbs');
+      box.innerHTML = capturedDataUrls.map((url, idx) => `
+        <div class="position-relative">
+          <img src="${url}" class="avatar-thumb" style="width:64px;height:64px;" alt="angle" />
+          <button type="button" class="btn btn-danger btn-sm position-absolute top-0 end-0 p-0 px-1" data-remove-thumb="${idx}" style="font-size:10px;">&times;</button>
+        </div>
+      `).join('');
+    }
+
+    function renderPersons(list) {
+      const grid = document.getElementById('personsGrid');
+      if (!list.length) {
+        grid.innerHTML = `<div class="col-12"><div class="glass-card p-5 text-center text-secondary">No recognized persons found. Click <strong>Enroll Person</strong> to add someone.</div></div>`;
+        return;
+      }
+      grid.innerHTML = list.map((p) => `
+        <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
+          <div class="glass-card glass-card-hover p-3 h-100 d-flex flex-column">
+            <img src="${escapeHtml(avatarSrc(p.image_path))}" alt="${escapeHtml(p.name)}" class="person-card-img mb-3" />
+            <div class="d-flex align-items-start justify-content-between gap-2 mb-1">
+              <h3 class="h6 fw-semibold mb-0 text-truncate">${escapeHtml(p.name)}</h3>
+              <span class="badge badge-entry rounded-pill">${p.angle_count ?? 0} angles</span>
+            </div>
+            <div class="small text-info mb-1">${escapeHtml(p.employee_id)}</div>
+            <div class="small text-secondary mb-3">${escapeHtml(p.designation || 'Staff')}</div>
+            <div class="d-flex gap-2 mt-auto">
+              <button class="btn btn-sm btn-outline-info flex-fill" data-action="angle" data-id="${escapeHtml(p.id)}" data-name="${escapeHtml(p.name)}" title="Add Photo Angle">
+                <i class="fa-solid fa-camera-retro"></i>
+              </button>
+              <button class="btn btn-sm btn-outline-light flex-fill" data-action="edit" data-id="${escapeHtml(p.id)}" title="Edit">
+                <i class="fa-solid fa-pen"></i>
+              </button>
+              <button class="btn btn-sm btn-outline-danger flex-fill" data-action="delete" data-id="${escapeHtml(p.id)}" title="Delete">
+                <i class="fa-solid fa-trash"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function loadPersons() {
+      const data = await apiFetch('/api/recognized_persons');
+      allPersons = data.persons || [];
+      const camSel = document.getElementById('enrollBackendCam');
+      const cams = data.cameras || [];
+      if (cams.length) {
+        camSel.innerHTML = cams
+          .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${escapeHtml(String(c.rtsp_url))})</option>`)
+          .join('');
+      } else {
+        camSel.innerHTML = `<option value="">No cameras configured</option>`;
+      }
+      applyFilter();
+    }
+
+    function applyFilter() {
+      const q = document.getElementById('personSearch').value.trim().toLowerCase();
+      const filtered = q
+        ? allPersons.filter((p) =>
+            (p.name || '').toLowerCase().includes(q) ||
+            (p.employee_id || '').toLowerCase().includes(q) ||
+            (p.designation || '').toLowerCase().includes(q)
+          )
+        : allPersons;
+      renderPersons(filtered);
+    }
+
+    async function init() {
+      const me = await initLayout('recognized', 'Recognized Persons');
+      if (!me) return;
+      await loadPersons();
+
+      document.getElementById('personSearch').addEventListener('input', applyFilter);
+
+      document.getElementById('enrollModal').addEventListener('shown.bs.modal', () => {
+        const camId = document.getElementById('enrollBackendCam').value;
+        if ((!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') && camId) {
+          startBackendPreview(camId);
+        }
+      });
+
+      document.getElementById('enrollModal').addEventListener('hidden.bs.modal', () => {
+        stopWebcam();
+        stopBackendPreview();
+        capturedDataUrls = [];
+        renderCapturedThumbs();
+      });
+
+      document.getElementById('startWebcamBtn').addEventListener('click', async () => {
+        const notice = document.getElementById('webcamInsecureNotice');
+        notice.classList.add('d-none');
+        stopBackendPreview();
+
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+          const port = window.location.port ? `:${window.location.port}` : '';
+          const localUrl = `http://127.0.0.1${port}${window.location.pathname}`;
+          notice.innerHTML = `Browser webcam access requires a secure origin (<code>http://127.0.0.1${port}</code>, <code>http://localhost${port}</code>, or HTTPS). <a href="${escapeHtml(localUrl)}" class="alert-link">Open via 127.0.0.1</a>, or use <strong>Live Preview + Snap Frame</strong> below.`;
+          notice.classList.remove('d-none');
+          const camId = document.getElementById('enrollBackendCam').value;
+          if (camId) startBackendPreview(camId);
+          return;
+        }
+
+        try {
+          mediaStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+          document.getElementById('enrollVideo').srcObject = mediaStream;
+          document.getElementById('captureAngleBtn').disabled = false;
+        } catch (err) {
+          showToast(`Webcam error: ${err.message}`, 'error');
+        }
+      });
+
+      document.getElementById('previewBackendCamBtn').addEventListener('click', () => {
+        const camId = document.getElementById('enrollBackendCam').value;
+        if (!camId) {
+          showToast('Add a camera on the Cameras page first.', 'error');
+          return;
+        }
+        startBackendPreview(camId);
+      });
+
+      document.getElementById('enrollBackendCam').addEventListener('change', (e) => {
+        const img = document.getElementById('enrollCamPreview');
+        if (img && !img.classList.contains('d-none') && e.target.value) {
+          startBackendPreview(e.target.value);
+        }
+      });
+
+      document.getElementById('captureBackendCamBtn').addEventListener('click', async () => {
+        const camId = document.getElementById('enrollBackendCam').value;
+        if (!camId) {
+          showToast('Add a camera on the Cameras page first, or upload an image file.', 'error');
+          return;
+        }
+        const btn = document.getElementById('captureBackendCamBtn');
+        btn.disabled = true;
+        try {
+          // If live preview img is loaded, capture straight from it (instant, no double-open!)
+          const previewImg = document.getElementById('enrollCamPreview');
+          if (previewImg && !previewImg.classList.contains('d-none') && previewImg.naturalWidth > 0) {
+            const canvas = document.getElementById('enrollCanvas');
+            canvas.width = previewImg.naturalWidth;
+            canvas.height = previewImg.naturalHeight;
+            canvas.getContext('2d').drawImage(previewImg, 0, 0);
+            capturedDataUrls.push(canvas.toDataURL('image/jpeg', 0.92));
+            renderCapturedThumbs();
+            showToast('Frame captured from live preview', 'success');
+          } else {
+            const res = await apiFetch(`/api/cameras/${encodeURIComponent(camId)}/snapshot`);
+            if (res.image) {
+              capturedDataUrls.push(res.image);
+              renderCapturedThumbs();
+              showToast('Frame captured from camera', 'success');
+            }
+          }
+        } catch (err) {
+          showToast(err.message || 'Could not capture from camera', 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById('captureAngleBtn').addEventListener('click', () => {
+        const video = document.getElementById('enrollVideo');
+        const canvas = document.getElementById('enrollCanvas');
+        if (!video.videoWidth) return;
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext('2d').drawImage(video, 0, 0);
+        capturedDataUrls.push(canvas.toDataURL('image/jpeg', 0.92));
+        renderCapturedThumbs();
+      });
+
+      document.getElementById('capturedThumbs').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-remove-thumb]');
+        if (!btn) return;
+        capturedDataUrls.splice(Number(btn.dataset.removeThumb), 1);
+        renderCapturedThumbs();
+      });
+
+      document.getElementById('enrollForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('enrollSubmitBtn');
+        btn.disabled = true;
+        try {
+          const name = document.getElementById('enrollName').value.trim();
+          const employee_id = document.getElementById('enrollEmpId').value.trim();
+          const designation = document.getElementById('enrollDesignation').value.trim();
+          const fileInput = document.getElementById('enrollFiles');
+
+          if (fileInput.files.length > 0) {
+            const fd = new FormData();
+            fd.append('name', name);
+            fd.append('employee_id', employee_id);
+            fd.append('designation', designation);
+            for (const f of fileInput.files) fd.append('images', f);
+            await apiFetch('/api/recognized_persons', { method: 'POST', body: fd });
+          } else if (capturedDataUrls.length > 0) {
+            await apiFetch('/api/recognized_persons', {
+              method: 'POST',
+              body: JSON.stringify({ name, employee_id, designation, images: capturedDataUrls }),
+            });
+          } else {
+            throw new Error('Capture at least one webcam angle or upload an image file');
+          }
+
+          bootstrap.Modal.getInstance(document.getElementById('enrollModal')).hide();
+          e.target.reset();
+          showToast('Person enrolled successfully', 'success');
+          await loadPersons();
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById('personsGrid').addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const { action, id, name } = btn.dataset;
+        const person = allPersons.find((p) => p.id === id);
+
+        if (action === 'angle') {
+          document.getElementById('anglePersonId').value = id;
+          document.getElementById('anglePersonName').textContent = name || '';
+          new bootstrap.Modal(document.getElementById('addAngleModal')).show();
+        } else if (action === 'edit' && person) {
+          document.getElementById('editPersonId').value = person.id;
+          document.getElementById('editName').value = person.name;
+          document.getElementById('editEmpId').value = person.employee_id;
+          document.getElementById('editDesignation').value = person.designation || '';
+          new bootstrap.Modal(document.getElementById('editPersonModal')).show();
+        } else if (action === 'delete') {
+          if (!confirm(`Delete ${person?.name || 'this person'}?`)) return;
+          try {
+            await apiFetch(`/api/recognized_persons/${id}`, { method: 'DELETE' });
+            showToast('Person deleted', 'success');
+            await loadPersons();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        }
+      });
+
+      document.getElementById('addAngleForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('anglePersonId').value;
+        const files = document.getElementById('angleFileInput').files;
+        const fd = new FormData();
+        for (const f of files) fd.append('images', f);
+        try {
+          await apiFetch(`/api/recognized_persons/${id}/angles`, { method: 'POST', body: fd });
+          bootstrap.Modal.getInstance(document.getElementById('addAngleModal')).hide();
+          e.target.reset();
+          showToast('Additional angle added', 'success');
+          await loadPersons();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+
+      document.getElementById('editPersonForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('editPersonId').value;
+        try {
+          await apiFetch(`/api/recognized_persons/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              name: document.getElementById('editName').value.trim(),
+              employee_id: document.getElementById('editEmpId').value.trim(),
+              designation: document.getElementById('editDesignation').value.trim(),
+            }),
+          });
+          bootstrap.Modal.getInstance(document.getElementById('editPersonModal')).hide();
+          showToast('Person updated', 'success');
+          await loadPersons();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>

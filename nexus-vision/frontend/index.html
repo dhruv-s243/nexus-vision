@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — Nexus Vision</title>
+  <link rel="stylesheet" href="/vendor/bootstrap/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css" />
+  <link rel="stylesheet" href="/css/theme.css" />
+</head>
+<body>
+  <div id="pageContent">
+    <div class="row g-3 mb-4">
+      <div class="col-12 col-sm-6 col-xl">
+        <div class="glass-card glass-card-hover stat-card">
+          <div class="d-flex align-items-center justify-content-between">
+            <div>
+              <div class="stat-label">Enrolled Persons</div>
+              <div class="stat-value mt-1" id="statPersons">0</div>
+            </div>
+            <div class="stat-icon stat-blue"><i class="fa-solid fa-users"></i></div>
+          </div>
+        </div>
+      </div>
+      <div class="col-12 col-sm-6 col-xl">
+        <div class="glass-card glass-card-hover stat-card">
+          <div class="d-flex align-items-center justify-content-between">
+            <div>
+              <div class="stat-label">Configured Cameras</div>
+              <div class="stat-value mt-1" id="statCameras">0</div>
+            </div>
+            <div class="stat-icon stat-cyan"><i class="fa-solid fa-video"></i></div>
+          </div>
+        </div>
+      </div>
+      <div class="col-12 col-sm-6 col-xl">
+        <div class="glass-card glass-card-hover stat-card">
+          <div class="d-flex align-items-center justify-content-between">
+            <div>
+              <div class="stat-label">Detections Today</div>
+              <div class="stat-value mt-1" id="statDetections">0</div>
+            </div>
+            <div class="stat-icon stat-purple"><i class="fa-solid fa-radar"></i></div>
+          </div>
+        </div>
+      </div>
+      <div class="col-12 col-sm-6 col-xl">
+        <div class="glass-card glass-card-hover stat-card">
+          <div class="d-flex align-items-center justify-content-between">
+            <div>
+              <div class="stat-label">Unique Known Today</div>
+              <div class="stat-value mt-1" id="statUniqueKnown">0</div>
+            </div>
+            <div class="stat-icon stat-green"><i class="fa-solid fa-user-check"></i></div>
+          </div>
+        </div>
+      </div>
+      <div class="col-12 col-sm-6 col-xl">
+        <div class="glass-card glass-card-hover stat-card">
+          <div class="d-flex align-items-center justify-content-between">
+            <div>
+              <div class="stat-label">Unique Unknown Today</div>
+              <div class="stat-value mt-1" id="statUniqueUnknown">0</div>
+            </div>
+            <div class="stat-icon stat-orange"><i class="fa-solid fa-user-secret"></i></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-4">
+      <div class="col-12 col-lg-7">
+        <div class="glass-card p-3 p-md-4 h-100">
+          <div class="d-flex align-items-center justify-content-between mb-3">
+            <div>
+              <h2 class="h6 fw-semibold mb-0">Live Detection Feed</h2>
+              <small class="text-secondary">Real-time face recognition stream via Socket.IO</small>
+            </div>
+            <span class="badge badge-live rounded-pill px-3 py-2" id="socketStatusBadge">
+              <i class="fa-solid fa-bolt me-1"></i> Live
+            </span>
+          </div>
+          <div class="table-responsive">
+            <table class="table align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>Snapshot</th>
+                  <th>Subject</th>
+                  <th>Camera</th>
+                  <th>Confidence</th>
+                  <th>Time</th>
+                </tr>
+              </thead>
+              <tbody id="liveFeedBody">
+                <tr><td colspan="5" class="text-center text-secondary py-4">Loading detections...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-12 col-lg-5">
+        <div class="glass-card p-3 p-md-4 h-100">
+          <div class="d-flex align-items-center justify-content-between mb-3">
+            <div>
+              <h2 class="h6 fw-semibold mb-0">Active Camera Overview</h2>
+              <small class="text-secondary">Quick camera status &amp; stream launch</small>
+            </div>
+            <a href="/cameras.html" class="btn btn-sm btn-outline-info">Manage</a>
+          </div>
+          <div id="cameraSummaryList" class="d-flex flex-column gap-2">
+            <div class="text-secondary small">Loading cameras...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+  <script src="/vendor/socket.io/socket.io.min.js"></script>
+  <script src="/main.js"></script>
+  <script type="module">
+    import { apiFetch } from '/src/api.js';
+    import { initLayout } from '/src/layout.js';
+
+    const { escapeHtml, avatarSrc } = window.NexusUI;
+
+    function updateStats(stats) {
+      if (!stats) return;
+      document.getElementById('statPersons').textContent = stats.persons ?? 0;
+      document.getElementById('statCameras').textContent = stats.cameras ?? 0;
+      document.getElementById('statDetections').textContent = stats.detections ?? 0;
+      document.getElementById('statUniqueKnown').textContent = stats.unique_known ?? 0;
+      document.getElementById('statUniqueUnknown').textContent = stats.unique_unknown ?? 0;
+    }
+
+    function renderDetectionRow(d) {
+      const isRec = d.person_type === 'recognized';
+      const typeBadge = d.camera_type === 'exit' ? 'badge-exit' : d.camera_type === 'entry' ? 'badge-entry' : 'badge-custom';
+      const timeText = d.local_time || (d.detected_at ? new Date(d.detected_at).toLocaleTimeString() : '');
+      const confText = d.confidence != null ? `${(d.confidence * 100).toFixed(1)}%` : '—';
+      return `
+        <tr>
+          <td>
+            <img src="${escapeHtml(avatarSrc(d.snapshot_path))}" alt="face" class="avatar-thumb" />
+          </td>
+          <td>
+            <div class="fw-semibold ${isRec ? 'text-light' : 'text-warning'}">${escapeHtml(d.person_name || 'Unknown')}</div>
+            <div class="small text-secondary">${isRec ? escapeHtml(d.employee_id || 'Recognized') : 'Unrecognized'}</div>
+          </td>
+          <td>
+            <div>${escapeHtml(d.camera_name || '')}</div>
+            <span class="badge ${typeBadge} rounded-pill">${escapeHtml((d.camera_type || '').toUpperCase())}</span>
+          </td>
+          <td><span class="small text-info">${confText}</span></td>
+          <td class="small text-secondary">${escapeHtml(timeText)}</td>
+        </tr>
+      `;
+    }
+
+    function renderCameras(cameras) {
+      const container = document.getElementById('cameraSummaryList');
+      if (!cameras || !cameras.length) {
+        container.innerHTML = `<div class="text-secondary small py-3">No cameras configured yet. <a href="/cameras.html">Add a camera</a>.</div>`;
+        return;
+      }
+      container.innerHTML = cameras.map((cam) => {
+        const statusBadge = cam.is_running
+          ? `<span class="badge badge-live rounded-pill"><span class="pulse-dot me-1"></span>Live</span>`
+          : `<span class="badge badge-offline rounded-pill">Offline</span>`;
+        const typeCls = cam.camera_type === 'exit' ? 'badge-exit' : cam.camera_type === 'entry' ? 'badge-entry' : 'badge-custom';
+        return `
+          <div class="d-flex align-items-center justify-content-between p-3 rounded-3" style="background:rgba(11,18,34,0.65);border:1px solid var(--border);">
+            <div>
+              <div class="fw-semibold">${escapeHtml(cam.name)}</div>
+              <div class="small text-secondary">${escapeHtml(String(cam.rtsp_url))}</div>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+              <span class="badge ${typeCls} rounded-pill">${escapeHtml(cam.camera_type.toUpperCase())}</span>
+              ${statusBadge}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function init() {
+      const me = await initLayout('dashboard', 'Dashboard');
+      if (!me) return;
+
+      try {
+        const [statsData, cameras] = await Promise.all([
+          apiFetch('/api/dashboard_stats'),
+          apiFetch('/api/cameras'),
+        ]);
+        updateStats(statsData);
+        const feedBody = document.getElementById('liveFeedBody');
+        const rows = statsData.recent_detections || [];
+        feedBody.innerHTML = rows.length
+          ? rows.map(renderDetectionRow).join('')
+          : `<tr><td colspan="5" class="text-center text-secondary py-4">No detections recorded yet today.</td></tr>`;
+        renderCameras(Array.isArray(cameras) ? cameras : cameras.cameras || []);
+      } catch (err) {
+        window.NexusUI.showToast(err.message, 'error');
+      }
+
+      if (window.io) {
+        const socket = window.io({ withCredentials: true });
+        socket.on('stats_update', (stats) => updateStats(stats));
+        socket.on('detection', (det) => {
+          const feedBody = document.getElementById('liveFeedBody');
+          if (feedBody.querySelector('td[colspan]')) {
+            feedBody.innerHTML = '';
+          }
+          feedBody.insertAdjacentHTML('afterbegin', renderDetectionRow(det));
+          while (feedBody.children.length > 15) {
+            feedBody.lastElementChild.remove();
+          }
+        });
+        socket.on('camera_status', async () => {
+          try {
+            const cameras = await apiFetch('/api/cameras');
+            renderCameras(Array.isArray(cameras) ? cameras : cameras.cameras || []);
+          } catch {}
+        });
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

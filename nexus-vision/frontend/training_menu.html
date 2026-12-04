@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Training Hub — Nexus Vision</title>
+  <link rel="stylesheet" href="/vendor/bootstrap/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css" />
+  <link rel="stylesheet" href="/css/theme.css" />
+</head>
+<body>
+  <div id="pageContent">
+    <div class="mb-4">
+      <h2 class="h5 fw-semibold mb-1">Identity &amp; Face Training Hub</h2>
+      <p class="text-secondary small mb-0">Enroll new personnel or review and label unrecognized visitors captured on camera</p>
+    </div>
+
+    <div class="row g-4">
+      <div class="col-12 col-md-6">
+        <a href="/recognized_persons.html" class="text-decoration-none">
+          <div class="glass-card glass-card-hover p-4 h-100">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+              <div class="stat-icon stat-cyan"><i class="fa-solid fa-user-check"></i></div>
+              <span class="badge badge-entry rounded-pill px-3 py-2">Directory &amp; Enrollment</span>
+            </div>
+            <h3 class="h5 text-light fw-semibold mb-2">Recognized Persons</h3>
+            <p class="text-secondary small mb-3">
+              Enroll employees via multi-angle browser webcam capture, add extra photo angles, update details, or remove identities.
+            </p>
+            <div class="text-info small fw-semibold">Open Recognized Directory <i class="fa-solid fa-arrow-right ms-1"></i></div>
+          </div>
+        </a>
+      </div>
+
+      <div class="col-12 col-md-6">
+        <a href="/unrecognized_persons.html" class="text-decoration-none">
+          <div class="glass-card glass-card-hover p-4 h-100">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+              <div class="stat-icon stat-orange"><i class="fa-solid fa-user-secret"></i></div>
+              <span class="badge badge-exit rounded-pill px-3 py-2">
+                Pending Review: <span id="unrecognizedBadge">0</span>
+              </span>
+            </div>
+            <h3 class="h5 text-light fw-semibold mb-2">Unrecognized Faces</h3>
+            <p class="text-secondary small mb-3">
+              Review de-duplicated unknown visitors detected by active cameras and promote them into Recognized Persons in one click.
+            </p>
+            <div class="text-warning small fw-semibold">Review Unrecognized Queue <i class="fa-solid fa-arrow-right ms-1"></i></div>
+          </div>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <script src="/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+  <script src="/main.js"></script>
+  <script type="module">
+    import { apiFetch } from '/src/api.js';
+    import { initLayout } from '/src/layout.js';
+
+    async function init() {
+      const me = await initLayout('training', 'Training Hub');
+      if (!me) return;
+      try {
+        const data = await apiFetch('/api/training');
+        document.getElementById('unrecognizedBadge').textContent = data.unrecognized_count ?? 0;
+      } catch (err) {
+        window.NexusUI.showToast(err.message, 'error');
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

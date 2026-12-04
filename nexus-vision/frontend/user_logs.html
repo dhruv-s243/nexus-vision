@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>User Logs — Nexus Vision</title>
+  <link rel="stylesheet" href="/vendor/bootstrap/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css" />
+  <link rel="stylesheet" href="/css/theme.css" />
+</head>
+<body>
+  <div id="pageContent">
+    <div class="glass-card p-3 p-md-4 mb-4">
+      <div class="row g-3 align-items-end">
+        <div class="col-12 col-md-4">
+          <label class="form-label small text-secondary">Employee (Search / Autocomplete)</label>
+          <input type="text" id="employeeSearchInput" list="employeeDatalist" class="form-control form-control-sm" placeholder="All employees (type name or ID)" />
+          <datalist id="employeeDatalist"></datalist>
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small text-secondary">Start Date</label>
+          <input type="date" id="logStartDate" class="form-control form-control-sm" />
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small text-secondary">End Date</label>
+          <input type="date" id="logEndDate" class="form-control form-control-sm" />
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small text-secondary">Log Type</label>
+          <select id="logTypeSelect" class="form-select form-select-sm">
+            <option value="all">All</option>
+            <option value="entry">Entry</option>
+            <option value="exit">Exit</option>
+          </select>
+        </div>
+        <div class="col-6 col-md-2 d-flex gap-2">
+          <button id="applyLogsBtn" class="btn btn-sm btn-primary flex-fill">Filter</button>
+          <button id="exportLogsBtn" class="btn btn-sm btn-outline-success" title="Export CSV">
+            <i class="fa-solid fa-file-csv"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="glass-card p-3 p-md-4">
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Snapshot</th>
+              <th>Employee</th>
+              <th>ID</th>
+              <th>Log Type</th>
+              <th>Camera</th>
+              <th>Confidence</th>
+              <th>Timestamp</th>
+            </tr>
+          </thead>
+          <tbody id="userLogsBody">
+            <tr><td colspan="7" class="text-center text-secondary py-4">Loading logs...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script src="/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+  <script src="/main.js"></script>
+  <script type="module">
+    import { apiFetch, buildUrl } from '/src/api.js';
+    import { initLayout } from '/src/layout.js';
+
+    const { escapeHtml, avatarSrc, showToast } = window.NexusUI;
+    let personMapByLabel = new Map();
+
+    function resolveSelectedPersonId() {
+      const val = document.getElementById('employeeSearchInput').value.trim();
+      if (!val) return '';
+      return personMapByLabel.get(val) || '';
+    }
+
+    function populateDatalist(persons) {
+      const dl = document.getElementById('employeeDatalist');
+      personMapByLabel.clear();
+      dl.innerHTML = '';
+      for (const p of persons) {
+        const label = `${p.name} (${p.employee_id})`;
+        personMapByLabel.set(label, p.id);
+        const opt = document.createElement('option');
+        opt.value = label;
+        dl.appendChild(opt);
+      }
+    }
+
+    function renderLogs(logs) {
+      const tbody = document.getElementById('userLogsBody');
+      if (!logs.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-secondary py-4">No logs match the selected filters.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = logs.map((l) => {
+        const badge = l.camera_type === 'exit' ? 'badge-exit' : l.camera_type === 'entry' ? 'badge-entry' : 'badge-custom';
+        const conf = l.confidence != null ? `${(l.confidence * 100).toFixed(1)}%` : '—';
+        return `
+          <tr>
+            <td>
+              <img src="${escapeHtml(avatarSrc(l.snapshot_path))}" alt="snapshot" class="avatar-thumb snap-preview" style="cursor:pointer;" />
+            </td>
+            <td class="fw-semibold">${escapeHtml(l.name)}</td>
+            <td class="text-info">${escapeHtml(l.employee_id)}</td>
+            <td><span class="badge ${badge} rounded-pill">${escapeHtml((l.camera_type || '').toUpperCase())}</span></td>
+            <td>${escapeHtml(l.camera_name)}</td>
+            <td>${conf}</td>
+            <td class="small text-secondary">${escapeHtml(l.local_datetime || l.detected_at)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function loadLogs(initial = false) {
+      const params = new URLSearchParams();
+      if (!initial) {
+        const pid = resolveSelectedPersonId();
+        if (pid) params.set('person_id', pid);
+        params.set('start_date', document.getElementById('logStartDate').value);
+        params.set('end_date', document.getElementById('logEndDate').value);
+        params.set('log_type', document.getElementById('logTypeSelect').value);
+      }
+      const data = await apiFetch(`/api/user_logs?${params.toString()}`);
+      if (initial) {
+        populateDatalist(data.persons || []);
+        document.getElementById('logStartDate').value = data.start_date;
+        document.getElementById('logEndDate').value = data.end_date;
+      }
+      renderLogs(data.logs || []);
+    }
+
+    async function init() {
+      const me = await initLayout('user_logs', 'User Logs');
+      if (!me) return;
+      await loadLogs(true).catch((err) => showToast(err.message, 'error'));
+
+      document.getElementById('applyLogsBtn').addEventListener('click', () => {
+        loadLogs(false).catch((err) => showToast(err.message, 'error'));
+      });
+
+      document.getElementById('exportLogsBtn').addEventListener('click', () => {
+        const params = new URLSearchParams({
+          person_id: resolveSelectedPersonId(),
+          start_date: document.getElementById('logStartDate').value,
+          end_date: document.getElementById('logEndDate').value,
+          log_type: document.getElementById('logTypeSelect').value,
+        });
+        window.location.href = buildUrl(`/api/download_user_logs?${params.toString()}`);
+      });
+
+      document.getElementById('userLogsBody').addEventListener('click', (e) => {
+        const img = e.target.closest('.snap-preview');
+        if (!img) return;
+        const modalImg = document.getElementById('nvSnapshotImg');
+        if (modalImg) {
+          modalImg.src = img.src;
+          new bootstrap.Modal(document.getElementById('nvSnapshotModal')).show();
+        }
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>

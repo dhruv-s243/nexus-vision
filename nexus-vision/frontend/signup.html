@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign Up — Nexus Vision</title>
+  <link rel="stylesheet" href="/vendor/bootstrap/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css" />
+  <link rel="stylesheet" href="/css/theme.css" />
+</head>
+<body>
+  <div class="auth-wrapper">
+    <div class="glass-card auth-card">
+      <div class="text-center mb-4">
+        <div class="nv-brand-icon mx-auto mb-3" style="width:54px;height:54px;font-size:1.4rem;">
+          <i class="fa-solid fa-user-plus"></i>
+        </div>
+        <h1 class="h4 fw-bold mb-1">Create Account</h1>
+        <p class="text-secondary small mb-0">Register for Nexus Vision monitoring</p>
+      </div>
+
+      <div id="signupAlert" class="alert d-none py-2 small" role="alert"></div>
+
+      <form id="signupForm" novalidate>
+        <div class="mb-3">
+          <label for="username" class="form-label small text-secondary">Username</label>
+          <input type="text" class="form-control" id="username" required minlength="3" placeholder="Min 3 characters (letters, digits, _, ., -)" />
+        </div>
+        <div class="mb-3">
+          <label for="password" class="form-label small text-secondary">Password</label>
+          <input type="password" class="form-control" id="password" required minlength="6" placeholder="Min 6 characters" />
+        </div>
+        <div class="mb-4">
+          <label for="confirmPassword" class="form-label small text-secondary">Confirm Password</label>
+          <input type="password" class="form-control" id="confirmPassword" required minlength="6" placeholder="Re-enter password" />
+        </div>
+        <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold" id="signupBtn">
+          <i class="fa-solid fa-check me-2"></i>Create Account
+        </button>
+      </form>
+
+      <div class="text-center mt-4 small text-secondary">
+        Already registered? <a href="/login.html">Sign in</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+  <script type="module">
+    import { apiFetch } from '/src/api.js';
+
+    const form = document.getElementById('signupForm');
+    const alertBox = document.getElementById('signupAlert');
+    const btn = document.getElementById('signupBtn');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      alertBox.className = 'alert d-none py-2 small';
+      btn.disabled = true;
+
+      const username = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value;
+      const confirm_password = document.getElementById('confirmPassword').value;
+
+      try {
+        await apiFetch('/api/signup', {
+          method: 'POST',
+          body: JSON.stringify({ username, password, confirm_password }),
+          skipAuthRedirect: true,
+        });
+        alertBox.textContent = 'Account created! Redirecting to login...';
+        alertBox.className = 'alert alert-success py-2 small';
+        setTimeout(() => { window.location.href = '/login.html'; }, 1000);
+      } catch (err) {
+        alertBox.textContent = err.message || 'Sign up failed';
+        alertBox.className = 'alert alert-danger py-2 small';
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

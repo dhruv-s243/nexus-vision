@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reports — Nexus Vision</title>
+  <link rel="stylesheet" href="/vendor/bootstrap/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css" />
+  <link rel="stylesheet" href="/css/theme.css" />
+</head>
+<body>
+  <div id="pageContent">
+    <div class="glass-card p-3 p-md-4 mb-4">
+      <div class="row g-3 align-items-end">
+        <div class="col-12 col-sm-6 col-lg-2">
+          <label class="form-label small text-secondary">Date</label>
+          <input type="date" id="repDate" class="form-control form-control-sm" />
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3">
+          <label class="form-label small text-secondary">Designation</label>
+          <select id="repDesignation" class="form-select form-select-sm">
+            <option value="">All Designations</option>
+          </select>
+        </div>
+        <div class="col-12 col-sm-8 col-lg-4">
+          <label class="form-label small text-secondary">Search Employee</label>
+          <input type="search" id="repSearch" class="form-control form-control-sm" placeholder="Name, ID, or designation..." />
+        </div>
+        <div class="col-12 col-sm-4 col-lg-3 d-flex gap-2">
+          <button id="repFilterBtn" class="btn btn-sm btn-primary flex-fill">
+            <i class="fa-solid fa-filter me-1"></i>Apply
+          </button>
+          <button class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#exportModal">
+            <i class="fa-solid fa-download me-1"></i>Export
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="glass-card p-3 p-md-4">
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Employee</th>
+              <th>ID</th>
+              <th>Designation</th>
+              <th>Status</th>
+              <th>First Entry</th>
+              <th>Last Exit</th>
+              <th>Total Hours</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody id="reportsBody">
+            <tr><td colspan="8" class="text-center text-secondary py-4">Loading reports...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <nav class="mt-3 d-flex justify-content-between align-items-center">
+        <small class="text-secondary" id="repPageInfo"></small>
+        <ul class="pagination pagination-sm mb-0" id="repPagination"></ul>
+      </nav>
+    </div>
+
+    <!-- Per-Person Log Drawer (Offcanvas) -->
+    <div class="offcanvas offcanvas-end text-bg-dark" tabindex="-1" id="personDrawer" style="width:460px;background:var(--surface-strong)!important;border-left:1px solid var(--border-glow);">
+      <div class="offcanvas-header border-bottom border-secondary">
+        <h5 class="offcanvas-title" id="drawerTitle">Employee Logs</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+      </div>
+      <div class="offcanvas-body" id="drawerBody"></div>
+    </div>
+
+    <!-- Export Modal -->
+    <div class="modal fade" id="exportModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title"><i class="fa-solid fa-file-export me-2 text-success"></i>Export Attendance Report</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <div class="row g-3">
+              <div class="col-6">
+                <label class="form-label small text-secondary">Start Date</label>
+                <input type="date" id="expStart" class="form-control" />
+              </div>
+              <div class="col-6">
+                <label class="form-label small text-secondary">End Date</label>
+                <input type="date" id="expEnd" class="form-control" />
+              </div>
+              <div class="col-12">
+                <label class="form-label small text-secondary">Format</label>
+                <select id="expFormat" class="form-select">
+                  <option value="csv">CSV (.csv)</option>
+                  <option value="xlsx">Excel (.xlsx)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-success" id="expDownloadBtn">Download</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+  <script src="/main.js"></script>
+  <script type="module">
+    import { apiFetch, buildUrl } from '/src/api.js';
+    import { initLayout } from '/src/layout.js';
+
+    const { escapeHtml, avatarSrc, showToast } = window.NexusUI;
+    let currentPage = 1;
+
+    async function loadSummary(page = 1) {
+      currentPage = page;
+      const date = document.getElementById('repDate').value;
+      const designation = document.getElementById('repDesignation').value;
+      const search = document.getElementById('repSearch').value.trim();
+
+      const params = new URLSearchParams({ date, designation, search, page: String(page) });
+      const data = await apiFetch(`/api/reports/summary?${params.toString()}`);
+
+      const tbody = document.getElementById('reportsBody');
+      if (!data.items.length) {
+        tbody.innerHTML = `<tr><td colspan="8" class="text-center text-secondary py-4">No matching records.</td></tr>`;
+      } else {
+        tbody.innerHTML = data.items.map((item) => `
+          <tr>
+            <td>
+              <div class="d-flex align-items-center gap-2">
+                <img src="${escapeHtml(avatarSrc(item.image_path))}" alt="" class="avatar-thumb" />
+                <span class="fw-semibold">${escapeHtml(item.name)}</span>
+              </div>
+            </td>
+            <td class="text-info">${escapeHtml(item.employee_id)}</td>
+            <td>${escapeHtml(item.designation || '—')}</td>
+            <td>
+              <span class="badge ${item.status === 'Present' ? 'badge-live' : 'badge-offline'} rounded-pill">
+                ${escapeHtml(item.status)}
+              </span>
+            </td>
+            <td>${escapeHtml(item.first_entry || '—')}</td>
+            <td>${escapeHtml(item.last_exit || '—')}</td>
+            <td class="fw-semibold">${Number(item.total_hours || 0).toFixed(2)} hrs</td>
+            <td>
+              <button class="btn btn-sm btn-outline-info drawer-btn" data-id="${escapeHtml(item.person_id)}">
+                Logs (${item.log_count})
+              </button>
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      document.getElementById('repPageInfo').textContent =
+        `Page ${data.page} of ${data.total_pages} (${data.total} employees)`;
+
+      const pag = document.getElementById('repPagination');
+      let pagHtml = '';
+      for (let p = 1; p <= data.total_pages; p++) {
+        pagHtml += `<li class="page-item ${p === data.page ? 'active' : ''}">
+          <button class="page-link" data-page="${p}">${p}</button>
+        </li>`;
+      }
+      pag.innerHTML = pagHtml;
+    }
+
+    async function openDrawer(personId) {
+      const date = document.getElementById('repDate').value;
+      const res = await apiFetch(`/api/reports/logs/${personId}?date=${encodeURIComponent(date)}`);
+      document.getElementById('drawerTitle').textContent = `${res.person.name} — ${res.selected_date}`;
+      const logsHtml = (res.logs || []).length
+        ? res.logs.map((l) => `
+            <div class="p-2 rounded mb-2 d-flex justify-content-between align-items-center" style="background:rgba(11,18,34,0.7);border:1px solid var(--border);">
+              <div>
+                <span class="badge ${l.type === 'exit' ? 'badge-exit' : 'badge-entry'} rounded-pill me-2">${escapeHtml(l.type.toUpperCase())}</span>
+                <span class="small">${escapeHtml(l.camera)}</span>
+              </div>
+              <span class="small text-info">${escapeHtml(l.time)}</span>
+            </div>`).join('')
+        : `<div class="text-secondary small">No detections recorded on ${escapeHtml(res.selected_date)}.</div>`;
+
+      document.getElementById('drawerBody').innerHTML = `
+        <div class="mb-3 p-3 rounded" style="background:rgba(11,18,34,0.65);border:1px solid var(--border);">
+          <div class="small text-secondary">Employee ID: <strong class="text-info">${escapeHtml(res.person.employee_id)}</strong></div>
+          <div class="small text-secondary">First Entry: <strong>${escapeHtml(res.first_entry || '—')}</strong> | Last Exit: <strong>${escapeHtml(res.last_exit || '—')}</strong></div>
+          <div class="small text-secondary">Total Hours: <strong class="text-light">${Number(res.total_hours || 0).toFixed(2)} hrs</strong></div>
+        </div>
+        ${logsHtml}
+      `;
+      new bootstrap.Offcanvas(document.getElementById('personDrawer')).show();
+    }
+
+    async function init() {
+      const me = await initLayout('reports', 'Reports');
+      if (!me) return;
+
+      try {
+        const meta = await apiFetch('/api/reports');
+        document.getElementById('repDate').value = meta.selected_date;
+        document.getElementById('expStart').value = meta.selected_date;
+        document.getElementById('expEnd').value = meta.selected_date;
+        const sel = document.getElementById('repDesignation');
+        for (const d of meta.designations || []) {
+          const opt = document.createElement('option');
+          opt.value = d;
+          opt.textContent = d;
+          sel.appendChild(opt);
+        }
+        await loadSummary(1);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+
+      document.getElementById('repFilterBtn').addEventListener('click', () => loadSummary(1));
+      document.getElementById('repPagination').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-page]');
+        if (btn) loadSummary(Number(btn.dataset.page));
+      });
+      document.getElementById('reportsBody').addEventListener('click', (e) => {
+        const btn = e.target.closest('.drawer-btn');
+        if (btn) openDrawer(btn.dataset.id).catch((err) => showToast(err.message, 'error'));
+      });
+      document.getElementById('expDownloadBtn').addEventListener('click', () => {
+        const params = new URLSearchParams({
+          start_date: document.getElementById('expStart').value,
+          end_date: document.getElementById('expEnd').value,
+          designation: document.getElementById('repDesignation').value,
+          format: document.getElementById('expFormat').value,
+        });
+        window.location.href = buildUrl(`/api/download_reports?${params.toString()}`);
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>

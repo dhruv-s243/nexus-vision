@@ -1,0 +1,30 @@
+# Python environments & caches
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Secrets & local environment config (keep .env.example)
+.env
+*.env
+!.env.example
+
+# Node / Vite
+node_modules/
+frontend/dist/
+
+# Uploaded face images & snapshots
+backend/static/uploads/enrolled/*
+!backend/static/uploads/enrolled/.gitkeep
+backend/static/uploads/snapshots/*
+!backend/static/uploads/snapshots/.gitkeep
+backend/static/uploads/unrecognized/*
+!backend/static/uploads/unrecognized/.gitkeep
+
+# OS & Logs
+.DS_Store
+Thumbs.db
+*.log

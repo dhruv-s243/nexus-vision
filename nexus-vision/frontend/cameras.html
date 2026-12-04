@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cameras — Nexus Vision</title>
+  <link rel="stylesheet" href="/vendor/bootstrap/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css" />
+  <link rel="stylesheet" href="/css/theme.css" />
+</head>
+<body>
+  <div id="pageContent">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+      <div>
+        <h2 class="h5 fw-semibold mb-1">Camera Streams</h2>
+        <p class="text-secondary small mb-0">Connect local system webcams or RTSP / IP cameras with real-time face overlay</p>
+      </div>
+      <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addCameraModal">
+        <i class="fa-solid fa-plus me-2"></i>Add Camera
+      </button>
+    </div>
+
+    <div class="row g-4" id="camerasGrid">
+      <div class="col-12 text-center text-secondary py-5">Loading cameras...</div>
+    </div>
+
+    <!-- Add Camera Modal -->
+    <div class="modal fade" id="addCameraModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title"><i class="fa-solid fa-video me-2 text-info"></i>Add New Camera</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <form id="addCameraForm">
+            <div class="modal-body">
+              <div class="mb-3">
+                <label class="form-label small text-secondary">Camera Name</label>
+                <input type="text" class="form-control" id="camName" required placeholder="e.g., Laptop Webcam or Main Gate RTSP" />
+              </div>
+
+              <div class="mb-3">
+                <label class="form-label small text-secondary d-block">Camera Source Type</label>
+                <div class="btn-group w-100" role="group" aria-label="Camera source type">
+                  <input type="radio" class="btn-check" name="sourceMode" id="modeSystem" value="system" checked />
+                  <label class="btn btn-outline-info" for="modeSystem">
+                    <i class="fa-solid fa-laptop me-1"></i>System / USB Camera
+                  </label>
+                  <input type="radio" class="btn-check" name="sourceMode" id="modeRtsp" value="rtsp" />
+                  <label class="btn btn-outline-info" for="modeRtsp">
+                    <i class="fa-solid fa-network-wired me-1"></i>RTSP / IP Camera URL
+                  </label>
+                </div>
+              </div>
+
+              <!-- System / USB Camera Panel -->
+              <div id="systemSourcePanel" class="mb-3 p-3 rounded-3" style="background:rgba(11,18,34,0.65);border:1px solid var(--border);">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                  <label class="form-label small text-secondary mb-0">Select System Camera</label>
+                  <button type="button" class="btn btn-sm btn-outline-info" id="scanSystemCamsBtn">
+                    <i class="fa-solid fa-rotate me-1"></i>Scan Devices
+                  </button>
+                </div>
+                <select class="form-select mb-2" id="systemCamSelect">
+                  <option value="0">System Camera #0 (Default Webcam)</option>
+                  <option value="1">System Camera #1</option>
+                  <option value="2">System Camera #2</option>
+                </select>
+                <div class="d-flex align-items-center gap-2">
+                  <span class="small text-secondary text-nowrap">Or index:</span>
+                  <input type="number" min="0" max="16" class="form-control form-control-sm" id="systemCamIndex" value="0" />
+                </div>
+                <div class="form-text text-secondary mt-1">Uses your built-in laptop webcam or connected USB camera.</div>
+              </div>
+
+              <!-- RTSP / IP URL Panel -->
+              <div id="rtspSourcePanel" class="mb-3 p-3 rounded-3 d-none" style="background:rgba(11,18,34,0.65);border:1px solid var(--border);">
+                <label class="form-label small text-secondary">RTSP / HTTP Stream URL</label>
+                <input type="text" class="form-control" id="camRtspUrl" placeholder="rtsp://username:password@192.168.1.50:554/stream1" />
+                <div class="form-text text-secondary mt-1">
+                  Supports <code>rtsp://</code>, <code>rtsps://</code>, and <code>http(s)://</code> IP camera streams.
+                </div>
+              </div>
+
+              <div class="mb-3">
+                <label class="form-label small text-secondary">Camera Role / Type</label>
+                <select class="form-select" id="camType">
+                  <option value="entry">Entry</option>
+                  <option value="exit">Exit</option>
+                  <option value="custom">Custom / Zone</option>
+                </select>
+              </div>
+              <div class="mb-3 d-none" id="customTypeWrap">
+                <input type="text" class="form-control" id="camCustomType" placeholder="Custom role (e.g. server_room)" />
+              </div>
+
+              <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" id="camAutoStart" checked />
+                <label class="form-check-label small text-secondary" for="camAutoStart">
+                  Start live stream immediately after saving
+                </label>
+              </div>
+
+              <div id="testSourceResult" class="alert d-none py-2 small mb-0"></div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-outline-info me-auto" id="testModalSourceBtn">
+                <i class="fa-solid fa-plug me-1"></i>Test Connection
+              </button>
+              <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+              <button type="submit" class="btn btn-primary">Save Camera</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+  <script src="/vendor/socket.io/socket.io.min.js"></script>
+  <script src="/main.js"></script>
+  <script type="module">
+    import { apiFetch, buildUrl } from '/src/api.js';
+    import { initLayout } from '/src/layout.js';
+
+    const { escapeHtml, showToast } = window.NexusUI;
+
+    function typeBadge(type) {
+      const t = (type || 'entry').toLowerCase();
+      const cls = t === 'exit' ? 'badge-exit' : t === 'entry' ? 'badge-entry' : 'badge-custom';
+      return `<span class="badge ${cls} rounded-pill">${escapeHtml(t.toUpperCase())}</span>`;
+    }
+
+    function sourceBadge(rtspUrl) {
+      const isSystem = typeof rtspUrl === 'number' || /^\d+$/.test(String(rtspUrl ?? ''));
+      if (isSystem) {
+        return `<span class="badge badge-custom rounded-pill"><i class="fa-solid fa-laptop me-1"></i>System #${escapeHtml(String(rtspUrl))}</span>`;
+      }
+      return `<span class="badge badge-entry rounded-pill"><i class="fa-solid fa-network-wired me-1"></i>RTSP Stream</span>`;
+    }
+
+    function getSelectedSourceValue() {
+      const isRtsp = document.getElementById('modeRtsp').checked;
+      if (isRtsp) {
+        return document.getElementById('camRtspUrl').value.trim();
+      }
+      return document.getElementById('systemCamIndex').value.trim();
+    }
+
+    async function scanSystemCameras() {
+      const sel = document.getElementById('systemCamSelect');
+      const idxInput = document.getElementById('systemCamIndex');
+      const btn = document.getElementById('scanSystemCamsBtn');
+      btn.disabled = true;
+      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin me-1"></i>Scanning...`;
+      try {
+        const res = await apiFetch('/api/cameras/discover');
+        const cams = res.cameras || [];
+        if (cams.length > 0) {
+          sel.innerHTML = cams.map((c) =>
+            `<option value="${c.index}">${escapeHtml(c.label)}</option>`
+          ).join('');
+          idxInput.value = String(cams[0].index);
+          showToast(`Found ${cams.length} system camera(s)`, 'success');
+        } else {
+          sel.innerHTML = `<option value="0">System Camera #0 (No device detected — try manually)</option>`;
+          showToast('No active system cameras detected automatically', 'info');
+        }
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<i class="fa-solid fa-rotate me-1"></i>Scan Devices`;
+      }
+    }
+
+    function renderCameras(cameras) {
+      const grid = document.getElementById('camerasGrid');
+      if (!cameras.length) {
+        grid.innerHTML = `
+          <div class="col-12">
+            <div class="glass-card p-5 text-center text-secondary">
+              <i class="fa-solid fa-video-slash fa-2x mb-3 text-info"></i>
+              <div>No cameras configured yet. Click <strong>Add Camera</strong> to add a System Webcam or RTSP URL camera.</div>
+            </div>
+          </div>`;
+        return;
+      }
+
+      grid.innerHTML = cameras.map((cam) => {
+        const statusBadge = cam.is_running
+          ? `<span class="badge badge-live rounded-pill"><span class="pulse-dot me-1"></span>Live</span>`
+          : `<span class="badge badge-offline rounded-pill">Offline</span>`;
+        const feedUrl = buildUrl(`/video_feed/${encodeURIComponent(cam.id)}?t=${Date.now()}`);
+        return `
+          <div class="col-12 col-md-6 col-xl-4">
+            <div class="glass-card p-3 h-100 d-flex flex-column">
+              <div class="d-flex align-items-start justify-content-between mb-2">
+                <div>
+                  <h3 class="h6 fw-semibold mb-1">${escapeHtml(cam.name)}</h3>
+                  <div class="d-flex flex-wrap gap-1 mb-1">
+                    ${sourceBadge(cam.rtsp_url)}
+                  </div>
+                  <div class="small text-secondary text-truncate" style="max-width:220px;">${escapeHtml(String(cam.rtsp_url))}</div>
+                </div>
+                <div class="d-flex flex-column align-items-end gap-1">
+                  ${statusBadge}
+                  ${typeBadge(cam.camera_type)}
+                </div>
+              </div>
+              <div class="camera-feed-box mb-3">
+                <img src="${feedUrl}" alt="${escapeHtml(cam.name)}" />
+              </div>
+              <div class="d-flex flex-wrap gap-2 mt-auto">
+                ${cam.is_running
+                  ? `<button class="btn btn-sm btn-warning flex-fill" data-action="stop" data-id="${escapeHtml(cam.id)}"><i class="fa-solid fa-stop me-1"></i>Stop</button>`
+                  : `<button class="btn btn-sm btn-success flex-fill" data-action="start" data-id="${escapeHtml(cam.id)}"><i class="fa-solid fa-play me-1"></i>Start</button>`}
+                <button class="btn btn-sm btn-outline-info" data-action="test" data-id="${escapeHtml(cam.id)}"><i class="fa-solid fa-plug me-1"></i>Test</button>
+                <button class="btn btn-sm btn-outline-danger" data-action="delete" data-id="${escapeHtml(cam.id)}"><i class="fa-solid fa-trash"></i></button>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    async function loadCameras() {
+      const data = await apiFetch('/api/cameras');
+      const cameras = Array.isArray(data) ? data : data.cameras || [];
+      renderCameras(cameras);
+    }
+
+    async function init() {
+      const me = await initLayout('cameras', 'Cameras');
+      if (!me) return;
+      await loadCameras();
+
+      const camType = document.getElementById('camType');
+      const customWrap = document.getElementById('customTypeWrap');
+      camType.addEventListener('change', () => {
+        customWrap.classList.toggle('d-none', camType.value !== 'custom');
+      });
+
+      const sysPanel = document.getElementById('systemSourcePanel');
+      const rtspPanel = document.getElementById('rtspSourcePanel');
+      const modeSystem = document.getElementById('modeSystem');
+      const modeRtsp = document.getElementById('modeRtsp');
+      const testBox = document.getElementById('testSourceResult');
+
+      function syncSourceMode() {
+        const useRtsp = modeRtsp.checked;
+        sysPanel.classList.toggle('d-none', useRtsp);
+        rtspPanel.classList.toggle('d-none', !useRtsp);
+        testBox.classList.add('d-none');
+      }
+
+      modeSystem.addEventListener('change', syncSourceMode);
+      modeRtsp.addEventListener('change', syncSourceMode);
+
+      document.getElementById('systemCamSelect').addEventListener('change', (e) => {
+        document.getElementById('systemCamIndex').value = e.target.value;
+      });
+      document.getElementById('scanSystemCamsBtn').addEventListener('click', scanSystemCameras);
+
+      document.getElementById('addCameraModal').addEventListener('shown.bs.modal', () => {
+        if (modeSystem.checked) {
+          scanSystemCameras();
+        }
+      });
+
+      document.getElementById('testModalSourceBtn').addEventListener('click', async () => {
+        const source = getSelectedSourceValue();
+        testBox.className = 'alert d-none py-2 small mb-0';
+        try {
+          const res = await apiFetch('/api/cameras/test_source', {
+            method: 'POST',
+            body: JSON.stringify({ rtsp_url: source }),
+          });
+          testBox.textContent = res.message || 'Camera connection successful';
+          testBox.className = 'alert alert-success py-2 small mb-0';
+        } catch (err) {
+          testBox.textContent = err.message || 'Connection test failed';
+          testBox.className = 'alert alert-danger py-2 small mb-0';
+        }
+      });
+
+      document.getElementById('addCameraForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = document.getElementById('camName').value.trim();
+        const rtsp_url = getSelectedSourceValue();
+        if (!rtsp_url) {
+          showToast('Please select a system camera index or enter an RTSP URL', 'error');
+          return;
+        }
+        let camera_type = camType.value;
+        if (camera_type === 'custom') {
+          camera_type = document.getElementById('camCustomType').value.trim() || 'custom';
+        }
+        try {
+          const created = await apiFetch('/api/cameras', {
+            method: 'POST',
+            body: JSON.stringify({ name, rtsp_url, camera_type }),
+          });
+          if (document.getElementById('camAutoStart').checked && created?.camera?.id) {
+            await apiFetch(`/api/cameras/${created.camera.id}/start`, { method: 'POST' });
+          }
+          bootstrap.Modal.getInstance(document.getElementById('addCameraModal')).hide();
+          e.target.reset();
+          modeSystem.checked = true;
+          document.getElementById('systemCamIndex').value = '0';
+          syncSourceMode();
+          customWrap.classList.add('d-none');
+          showToast('Camera added', 'success');
+          await loadCameras();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+
+      document.getElementById('camerasGrid').addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const { action, id } = btn.dataset;
+        btn.disabled = true;
+        try {
+          if (action === 'start') {
+            await apiFetch(`/api/cameras/${id}/start`, { method: 'POST' });
+            showToast('Camera stream started', 'success');
+          } else if (action === 'stop') {
+            await apiFetch(`/api/cameras/${id}/stop`, { method: 'POST' });
+            showToast('Camera stream stopped', 'info');
+          } else if (action === 'test') {
+            const res = await apiFetch(`/api/cameras/${id}/test`, { method: 'POST' });
+            showToast(res.message || 'Camera online', 'success');
+          } else if (action === 'delete') {
+            if (!confirm('Delete this camera?')) return;
+            await apiFetch(`/api/cameras/${id}`, { method: 'DELETE' });
+            showToast('Camera deleted', 'success');
+          }
+          await loadCameras();
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      if (window.io) {
+        const socket = window.io({ withCredentials: true });
+        socket.on('camera_status', () => loadCameras().catch(() => {}));
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

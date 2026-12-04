@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Attendance — Nexus Vision</title>
+  <link rel="stylesheet" href="/vendor/bootstrap/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css" />
+  <link rel="stylesheet" href="/css/theme.css" />
+</head>
+<body>
+  <div id="pageContent">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+      <div>
+        <h2 class="h5 fw-semibold mb-1">Daily Attendance Register</h2>
+        <p class="text-secondary small mb-0">Calculated from paired Entry &amp; Exit camera events</p>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <label for="attendanceDate" class="small text-secondary mb-0">Date:</label>
+        <input type="date" id="attendanceDate" class="form-control form-control-sm" style="width:170px;" />
+      </div>
+    </div>
+
+    <div class="glass-card p-3 p-md-4">
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Employee</th>
+              <th>Employee ID</th>
+              <th>Designation</th>
+              <th>First Entry</th>
+              <th>Last Exit</th>
+              <th>Total Hours</th>
+              <th>Logs</th>
+            </tr>
+          </thead>
+          <tbody id="attendanceBody">
+            <tr><td colspan="7" class="text-center text-secondary py-4">Loading attendance...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Per-Person Logs Modal -->
+    <div class="modal fade" id="personLogsModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="logsModalTitle">Person Logs</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <div class="table-responsive">
+              <table class="table table-sm align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th>Type</th>
+                    <th>Local Time</th>
+                    <th>Camera</th>
+                    <th>Confidence</th>
+                  </tr>
+                </thead>
+                <tbody id="logsModalBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+  <script src="/main.js"></script>
+  <script type="module">
+    import { apiFetch } from '/src/api.js';
+    import { initLayout } from '/src/layout.js';
+
+    const { escapeHtml, avatarSrc, showToast } = window.NexusUI;
+    let currentRows = [];
+
+    function renderTable(rows) {
+      const tbody = document.getElementById('attendanceBody');
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-secondary py-4">No attendance logs recorded on this date.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map((row, idx) => `
+        <tr>
+          <td>
+            <div class="d-flex align-items-center gap-2">
+              <img src="${escapeHtml(avatarSrc(row.image_path))}" alt="" class="avatar-thumb" />
+              <span class="fw-semibold">${escapeHtml(row.name)}</span>
+            </div>
+          </td>
+          <td class="text-info">${escapeHtml(row.employee_id)}</td>
+          <td>${escapeHtml(row.designation || '—')}</td>
+          <td>${row.first_entry ? `<span class="badge badge-entry rounded-pill">${escapeHtml(row.first_entry)}</span>` : '—'}</td>
+          <td>${row.last_exit ? `<span class="badge badge-exit rounded-pill">${escapeHtml(row.last_exit)}</span>` : '—'}</td>
+          <td class="fw-semibold">${Number(row.total_hours || 0).toFixed(2)} hrs</td>
+          <td>
+            <button class="btn btn-sm btn-outline-info view-logs-btn" data-index="${idx}">
+              <i class="fa-solid fa-list me-1"></i>View Logs (${(row.logs || []).length})
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function loadAttendance(dateStr = '') {
+      const qs = dateStr ? `?date=${encodeURIComponent(dateStr)}` : '';
+      const data = await apiFetch(`/api/attendance${qs}`);
+      document.getElementById('attendanceDate').value = data.selected_date || dateStr;
+      currentRows = data.attendance_data || [];
+      renderTable(currentRows);
+    }
+
+    async function init() {
+      const me = await initLayout('attendance', 'Attendance');
+      if (!me) return;
+      try {
+        await loadAttendance();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+
+      document.getElementById('attendanceDate').addEventListener('change', (e) => {
+        loadAttendance(e.target.value).catch((err) => showToast(err.message, 'error'));
+      });
+
+      document.getElementById('attendanceBody').addEventListener('click', (e) => {
+        const btn = e.target.closest('.view-logs-btn');
+        if (!btn) return;
+        const row = currentRows[Number(btn.dataset.index)];
+        if (!row) return;
+        document.getElementById('logsModalTitle').textContent = `${row.name} (${row.employee_id}) — Logs`;
+        const body = document.getElementById('logsModalBody');
+        body.innerHTML = (row.logs || []).map((l) => {
+          const badge = l.type === 'exit' ? 'badge-exit' : l.type === 'entry' ? 'badge-entry' : 'badge-custom';
+          const conf = l.confidence != null ? `${(l.confidence * 100).toFixed(1)}%` : '—';
+          return `
+            <tr>
+              <td><span class="badge ${badge} rounded-pill">${escapeHtml((l.type || '').toUpperCase())}</span></td>
+              <td>${escapeHtml(l.time || '')}</td>
+              <td>${escapeHtml(l.camera || '')}</td>
+              <td>${conf}</td>
+            </tr>`;
+        }).join('');
+        new bootstrap.Modal(document.getElementById('personLogsModal')).show();
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>

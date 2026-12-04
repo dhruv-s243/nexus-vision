@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analytics — Nexus Vision</title>
+  <link rel="stylesheet" href="/vendor/bootstrap/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css" />
+  <link rel="stylesheet" href="/css/theme.css" />
+</head>
+<body>
+  <div id="pageContent">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+      <div>
+        <h2 class="h5 fw-semibold mb-1">Detection Analytics</h2>
+        <p class="text-secondary small mb-0">Daily traffic trends, peak activity hours, and recognition ratio</p>
+      </div>
+      <select id="rangeSelect" class="form-select form-select-sm" style="width:160px;">
+        <option value="7days">Last 7 Days</option>
+        <option value="30days">Last 30 Days</option>
+        <option value="90days">Last 90 Days</option>
+      </select>
+    </div>
+
+    <div class="row g-4 mb-4">
+      <div class="col-12 col-lg-8">
+        <div class="glass-card p-3 p-md-4 h-100">
+          <h3 class="h6 fw-semibold mb-3">Known vs Unknown Detections Over Time</h3>
+          <canvas id="dailyChart" height="120"></canvas>
+        </div>
+      </div>
+      <div class="col-12 col-lg-4">
+        <div class="glass-card p-3 p-md-4 h-100">
+          <h3 class="h6 fw-semibold mb-3">Known vs Unknown Share</h3>
+          <canvas id="ratioChart" height="220"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-4">
+      <div class="col-12 col-lg-7">
+        <div class="glass-card p-3 p-md-4 h-100">
+          <h3 class="h6 fw-semibold mb-3">Peak Detection Hours (Local Time)</h3>
+          <canvas id="hourlyChart" height="130"></canvas>
+        </div>
+      </div>
+      <div class="col-12 col-lg-5">
+        <div class="glass-card p-3 p-md-4 h-100">
+          <h3 class="h6 fw-semibold mb-3">Top Recognized Individuals</h3>
+          <div id="topPersonsList" class="d-flex flex-column gap-2">
+            <div class="text-secondary small">Loading...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+  <script src="/vendor/chartjs/chart.umd.min.js"></script>
+  <script src="/main.js"></script>
+  <script type="module">
+    import { apiFetch } from '/src/api.js';
+    import { initLayout } from '/src/layout.js';
+
+    const { escapeHtml, showToast } = window.NexusUI;
+    let dailyChart, ratioChart, hourlyChart;
+
+    const gridColor = 'rgba(148, 163, 184, 0.14)';
+    const tickColor = '#94a3b8';
+
+    async function loadAnalytics(range) {
+      const data = await apiFetch(`/api/analytics/trends?range=${encodeURIComponent(range)}`);
+
+      dailyChart?.destroy();
+      ratioChart?.destroy();
+      hourlyChart?.destroy();
+
+      dailyChart = new Chart(document.getElementById('dailyChart'), {
+        type: 'line',
+        data: {
+          labels: data.daily.labels,
+          datasets: [
+            {
+              label: 'Known',
+              data: data.daily.known,
+              borderColor: '#22d3ee',
+              backgroundColor: 'rgba(34, 211, 238, 0.18)',
+              tension: 0.35,
+              fill: true,
+            },
+            {
+              label: 'Unknown',
+              data: data.daily.unknown,
+              borderColor: '#f59e0b',
+              backgroundColor: 'rgba(245, 158, 11, 0.14)',
+              tension: 0.35,
+              fill: true,
+            },
+          ],
+        },
+        options: {
+          plugins: { legend: { labels: { color: '#cbd5e1' } } },
+          scales: {
+            x: { ticks: { color: tickColor }, grid: { color: gridColor } },
+            y: { beginAtZero: true, ticks: { color: tickColor }, grid: { color: gridColor } },
+          },
+        },
+      });
+
+      ratioChart = new Chart(document.getElementById('ratioChart'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Known', 'Unknown'],
+          datasets: [{
+            data: [data.totals.known, data.totals.unknown],
+            backgroundColor: ['#22d3ee', '#f59e0b'],
+            borderWidth: 0,
+          }],
+        },
+        options: {
+          plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1' } } },
+        },
+      });
+
+      hourlyChart = new Chart(document.getElementById('hourlyChart'), {
+        type: 'bar',
+        data: {
+          labels: data.hourly.labels,
+          datasets: [{
+            label: 'Detections',
+            data: data.hourly.counts,
+            backgroundColor: 'rgba(59, 130, 246, 0.7)',
+            borderRadius: 6,
+          }],
+        },
+        options: {
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: tickColor }, grid: { display: false } },
+            y: { beginAtZero: true, ticks: { color: tickColor }, grid: { color: gridColor } },
+          },
+        },
+      });
+
+      const listEl = document.getElementById('topPersonsList');
+      if (!data.top_persons.length) {
+        listEl.innerHTML = `<div class="text-secondary small">No detection activity in this range.</div>`;
+      } else {
+        listEl.innerHTML = data.top_persons.map((p, i) => `
+          <div class="d-flex align-items-center justify-content-between p-2 rounded" style="background:rgba(11,18,34,0.65);border:1px solid var(--border);">
+            <div>
+              <span class="badge bg-primary me-2">#${i + 1}</span>
+              <span class="fw-semibold">${escapeHtml(p.name)}</span>
+              <small class="text-secondary ms-1">(${escapeHtml(p.employee_id)})</small>
+            </div>
+            <span class="badge badge-entry rounded-pill">${p.count} hits</span>
+          </div>
+        `).join('');
+      }
+    }
+
+    async function init() {
+      const me = await initLayout('analytics', 'Analytics');
+      if (!me) return;
+      const sel = document.getElementById('rangeSelect');
+      await loadAnalytics(sel.value).catch((err) => showToast(err.message, 'error'));
+      sel.addEventListener('change', () => {
+        loadAnalytics(sel.value).catch((err) => showToast(err.message, 'error'));
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>

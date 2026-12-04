@@ -1,0 +1,15 @@
+{
+  "name": "nexus-vision-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Nexus Vision static multi-page frontend served by Vite or any static server",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 5173"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  }
+}

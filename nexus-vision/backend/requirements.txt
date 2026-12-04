@@ -1,0 +1,23 @@
+# Core Web & Real-time
+Flask>=3.1.0
+Flask-SocketIO>=5.4.1
+Flask-CORS>=5.0.0
+python-dotenv>=1.0.1
+Werkzeug>=3.1.0
+
+# Database
+pymongo>=4.10.0
+
+# Computer Vision & Math
+opencv-python>=4.10.0
+numpy>=1.26.4
+Pillow>=11.0.0
+insightface>=0.7.3
+onnxruntime>=1.20.0
+
+# Reporting & Timezones
+openpyxl>=3.1.5
+tzdata>=2024.2
+
+# Testing
+pytest>=8.3.0

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Unrecognized Persons — Nexus Vision</title>
+  <link rel="stylesheet" href="/vendor/bootstrap/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css" />
+  <link rel="stylesheet" href="/css/theme.css" />
+</head>
+<body>
+  <div id="pageContent">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+      <div>
+        <h2 class="h5 fw-semibold mb-1">Unrecognized Faces Queue</h2>
+        <p class="text-secondary small mb-0">Identify unknown visitors to promote them directly into Recognized Persons</p>
+      </div>
+      <a href="/recognized_persons.html" class="btn btn-sm btn-outline-info">
+        <i class="fa-solid fa-user-check me-2"></i>View Recognized Directory
+      </a>
+    </div>
+
+    <div class="row g-4" id="unrecGrid">
+      <div class="col-12 text-center text-secondary py-5">Loading unrecognized visitors...</div>
+    </div>
+  </div>
+
+  <script src="/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+  <script src="/main.js"></script>
+  <script type="module">
+    import { apiFetch } from '/src/api.js';
+    import { initLayout } from '/src/layout.js';
+
+    const { escapeHtml, avatarSrc, showToast } = window.NexusUI;
+
+    function renderGrid(persons) {
+      const grid = document.getElementById('unrecGrid');
+      if (!persons.length) {
+        grid.innerHTML = `<div class="col-12"><div class="glass-card p-5 text-center text-secondary"><i class="fa-solid fa-face-smile fa-2x text-success mb-2"></i><div>Queue is clear! No unrecognized faces pending review.</div></div></div>`;
+        return;
+      }
+
+      grid.innerHTML = persons.map((p) => {
+        const lastSeen = p.last_seen ? new Date(p.last_seen).toLocaleString() : '—';
+        return `
+          <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
+            <div class="glass-card p-3 h-100 d-flex flex-column">
+              <img src="${escapeHtml(avatarSrc(p.image_path))}" alt="Unknown visitor" class="person-card-img mb-3" />
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge badge-exit rounded-pill">Seen ${p.seen_count ?? 1}x</span>
+                <small class="text-secondary">${escapeHtml(lastSeen)}</small>
+              </div>
+              <form class="identify-form d-flex flex-column gap-2 mt-1" data-id="${escapeHtml(p.id)}">
+                <input type="text" name="name" class="form-control form-control-sm" placeholder="Full Name" required />
+                <input type="text" name="employee_id" class="form-control form-control-sm" placeholder="Employee ID" required />
+                <input type="text" name="designation" class="form-control form-control-sm" placeholder="Designation" required />
+                <div class="d-flex gap-2 mt-1">
+                  <button type="submit" class="btn btn-sm btn-primary flex-fill">
+                    <i class="fa-solid fa-check me-1"></i>Identify
+                  </button>
+                  <button type="button" class="btn btn-sm btn-outline-danger delete-unrec-btn" data-id="${escapeHtml(p.id)}">
+                    <i class="fa-solid fa-trash"></i>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    async function loadQueue() {
+      const data = await apiFetch('/api/unrecognized_persons');
+      renderGrid(data.persons || []);
+    }
+
+    async function init() {
+      const me = await initLayout('unrecognized', 'Unrecognized Faces');
+      if (!me) return;
+      await loadQueue();
+
+      const grid = document.getElementById('unrecGrid');
+      grid.addEventListener('submit', async (e) => {
+        const form = e.target.closest('.identify-form');
+        if (!form) return;
+        e.preventDefault();
+        const id = form.dataset.id;
+        const payload = {
+          id,
+          name: form.name.value.trim(),
+          employee_id: form.employee_id.value.trim(),
+          designation: form.designation.value.trim(),
+        };
+        try {
+          await apiFetch('/api/unrecognized_persons/identify', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          });
+          showToast(`Promoted ${payload.name} to Recognized Persons`, 'success');
+          await loadQueue();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+
+      grid.addEventListener('click', async (e) => {
+        const btn = e.target.closest('.delete-unrec-btn');
+        if (!btn) return;
+        if (!confirm('Discard this unrecognized visitor record?')) return;
+        try {
+          await apiFetch(`/api/unrecognized_persons/${btn.dataset.id}`, { method: 'DELETE' });
+          showToast('Record deleted', 'info');
+          await loadQueue();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>
